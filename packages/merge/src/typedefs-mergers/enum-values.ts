@@ -9,33 +9,29 @@ export function mergeEnumValues(
   config?: Config,
   directives?: Record<string, DirectiveDefinitionNode>,
 ): EnumValueDefinitionNode[] {
-  if (config?.consistentEnumMerge) {
-    const reversed: Array<EnumValueDefinitionNode> = [];
-    if (first) {
-      reversed.push(...first);
-    }
-    first = second;
-    second = reversed;
-  }
   const enumValueMap = new Map<string, EnumValueDefinitionNode>();
-  if (first) {
-    for (const firstValue of first) {
-      enumValueMap.set(firstValue.name.value, firstValue);
+  if (second) {
+    for (const existingValue of second) {
+      enumValueMap.set(existingValue.name.value, existingValue);
     }
   }
-  if (second) {
-    for (const secondValue of second) {
-      const enumValue = secondValue.name.value;
-      if (enumValueMap.has(enumValue)) {
-        const firstValue: any = enumValueMap.get(enumValue);
-        firstValue.description = secondValue.description || firstValue.description;
-        firstValue.directives = mergeDirectives(
-          secondValue.directives,
-          firstValue.directives,
-          directives,
-        );
+
+  if (first) {
+    for (const incomingValue of first) {
+      const existingValue = enumValueMap.get(incomingValue.name.value);
+      if (existingValue) {
+        enumValueMap.set(incomingValue.name.value, {
+          ...incomingValue,
+          description: incomingValue.description || existingValue.description,
+          directives: mergeDirectives(
+            incomingValue.directives,
+            existingValue.directives,
+            config,
+            directives,
+          ) as EnumValueDefinitionNode['directives'],
+        });
       } else {
-        enumValueMap.set(enumValue, secondValue);
+        enumValueMap.set(incomingValue.name.value, incomingValue);
       }
     }
   }

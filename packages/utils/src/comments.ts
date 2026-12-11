@@ -19,10 +19,10 @@ const MAX_LINE_LENGTH = 80;
 
 let commentsRegistry: {
   [path: string]: string[];
-} = {};
+} = Object.create(null);
 
 export function resetComments(): void {
-  commentsRegistry = {};
+  commentsRegistry = Object.create(null);
 }
 
 export function collectComment(node: NamedDefinitionNode): void {
@@ -83,7 +83,9 @@ export function pushComment(node: any, entity: string, field?: string, argument?
     commentsRegistry[path] = [];
   }
 
-  commentsRegistry[path].push(comment);
+  if (!commentsRegistry[path].includes(comment)) {
+    commentsRegistry[path].push(comment);
+  }
 }
 
 export function printComment(comment: string): string {
@@ -143,7 +145,12 @@ function addDescription(cb: VisitFn): VisitFn {
     const items: string[] = [];
 
     if (node.kind.includes('Definition') && commentsRegistry[key]) {
-      items.push(...commentsRegistry[key]);
+      const description = getPrintedDescription(node.description);
+      items.push(
+        ...commentsRegistry[key].filter(
+          comment => description == null || comment.trim() !== description,
+        ),
+      );
     }
 
     return join(
@@ -151,6 +158,26 @@ function addDescription(cb: VisitFn): VisitFn {
       '\n',
     );
   };
+}
+
+function getPrintedDescription(description?: string | StringValueNode): string | undefined {
+  let value = typeof description === 'string' ? description : description?.value;
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  value = value.trim();
+  if (value.startsWith('"""') && value.endsWith('"""')) {
+    return value.slice(3, -3).trim();
+  }
+  if (value.startsWith('"') && value.endsWith('"')) {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
+  return value;
 }
 
 function indent(maybeString?: string) {

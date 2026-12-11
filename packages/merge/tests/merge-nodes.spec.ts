@@ -344,6 +344,41 @@ describe('Merge Nodes', () => {
       expect(result.values[0].name.value).toBe('T');
     });
 
+    it('keeps the first occurrence position and takes settings from the later definition', () => {
+      const type1 = parse(/* GraphQL */ `
+        enum Status {
+          """
+          first
+          """
+          A @first
+          """
+          shared first
+          """
+          B @first
+        }
+      `);
+      const type2 = parse(/* GraphQL */ `
+        enum Status {
+          """
+          shared second
+          """
+          B @second
+          C
+        }
+      `);
+      const merged = mergeGraphQLNodes([...type1.definitions, ...type2.definitions]);
+      const result = merged['Status'];
+      assertEnumTypeDefinitionNode(result);
+      assertSome(result.values);
+
+      expect(result.values.map(value => value.name.value)).toEqual(['A', 'B', 'C']);
+      expect(result.values[1].description?.value).toBe('shared second');
+      expect(result.values[1].directives?.map(directive => directive.name.value)).toEqual([
+        'first',
+        'second',
+      ]);
+    });
+
     it('should merge directives correctly', () => {
       const type1 = parse(/* GraphQL */ `
         enum A @test {

@@ -27,17 +27,6 @@ export type OnFieldTypeConflict = (
   ignoreNullability: boolean | undefined,
 ) => FieldDefNode;
 
-function fieldAlreadyExists(
-  fieldsArr: ReadonlyArray<any>,
-  otherField: any,
-): [FieldDefNode, number] {
-  const resultIndex: number | null = fieldsArr.findIndex(
-    field => field.name.value === otherField.name.value,
-  );
-
-  return [resultIndex > -1 ? fieldsArr[resultIndex] : null, resultIndex];
-}
-
 export function mergeFields<T extends FieldDefNode>(
   type: { name: NameNode },
   f1: ReadonlyArray<T> | undefined,
@@ -46,23 +35,39 @@ export function mergeFields<T extends FieldDefNode>(
   directives?: Record<string, DirectiveDefinitionNode>,
 ): T[] {
   const result: T[] = [];
+  const fieldIndices = new Map<string, number>();
   if (f2 != null) {
-    result.push(...f2);
+    for (const field of f2) {
+      fieldIndices.set(field.name.value, result.length);
+      result.push(field);
+    }
   }
   if (f1 != null) {
     for (const field of f1) {
-      const [existing, existingIndex] = fieldAlreadyExists(result, field);
+      const existingIndex = fieldIndices.get(field.name.value);
 
-      if (existing && !config?.ignoreFieldConflicts) {
-        const newField: any =
-          (config?.onFieldTypeConflict &&
-            config.onFieldTypeConflict(existing, field, type, config?.throwOnConflict)) ||
-          preventConflicts(type, existing, field, config?.throwOnConflict);
+      if (existingIndex !== undefined && !config?.ignoreFieldConflicts) {
+        const existing = result[existingIndex];
+        const conflictField = config?.onFieldTypeConflict?.(
+          existing,
+          field,
+          type,
+          config?.throwOnConflict,
+        );
+        const winner =
+          conflictField || preventConflicts(type, existing, field, config?.throwOnConflict);
+        const newField: any = {
+          ...winner,
+        };
+        const preferredArguments =
+          winner === existing ? existing['arguments'] : (winner['arguments'] ?? field['arguments']);
 
         newField.arguments = mergeArguments(
           field['arguments'] || [],
           existing['arguments'] || [],
           config,
+          directives,
+          preferredArguments,
         );
         newField.directives = mergeDirectives(
           field.directives,
@@ -71,8 +76,16 @@ export function mergeFields<T extends FieldDefNode>(
           directives,
         );
         newField.description = field.description || existing.description;
+        const defaultValue =
+          (winner as any).defaultValue ??
+          (field as any).defaultValue ??
+          (existing as any).defaultValue;
+        if (defaultValue != null) {
+          newField.defaultValue = defaultValue;
+        }
         result[existingIndex] = newField;
       } else {
+        fieldIndices.set(field.name.value, result.length);
         result.push(field);
       }
     }

@@ -7,6 +7,7 @@ import {
   GraphQLString,
   Kind,
   print,
+  printSchema,
 } from 'graphql';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { assertSome, printSchemaWithDirectives } from '@graphql-tools/utils';
@@ -845,6 +846,29 @@ type City {
       expect(fieldArgType(merged, 'Mutation', 'doSomething', 'argD')).toBe('Int!');
       expect(fieldArgType(merged, 'Mutation', 'doSomething', 'argE')).toBe('Int!');
       expect(fieldArgType(merged, 'Mutation', 'doSomething', 'argF')).toBe('Boolean');
+    });
+
+    it('keeps argument defaults from either schema', () => {
+      const previous = makeExecutableSchema({
+        typeDefs: /* GraphQL */ `
+          type Query {
+            rows(limit: Int = 10): Int
+          }
+        `,
+      });
+      const current = makeExecutableSchema({
+        typeDefs: /* GraphQL */ `
+          type Query {
+            rows(limit: Int): Int
+          }
+        `,
+      });
+
+      const merged = mergeSchemas({
+        schemas: [previous, current],
+      });
+
+      expect(printSchema(merged)).toContain('rows(limit: Int = 10): Int');
     });
   });
 });

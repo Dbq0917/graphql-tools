@@ -835,6 +835,60 @@ describe('Merge TypeDefs', () => {
       );
     });
 
+    it('preserves an argument default when the other definition omits it', () => {
+      const merged = mergeTypeDefs([
+        /* GraphQL */ `
+          type Query {
+            rows(limit: Int = 10): Int
+          }
+        `,
+        /* GraphQL */ `
+          type Query {
+            rows(limit: Int): Int
+          }
+        `,
+      ]);
+
+      expect(stripWhitespaces(print(merged))).toContain(
+        stripWhitespaces(/* GraphQL */ `
+          type Query {
+            rows(limit: Int = 10): Int
+          }
+        `),
+      );
+    });
+
+    it('preserves an input field default when the other definition omits it', () => {
+      const merged = mergeTypeDefs([
+        /* GraphQL */ `
+          input RowFilter {
+            limit: Int = 10
+          }
+
+          type Query {
+            rows(filter: RowFilter): Int
+          }
+        `,
+        /* GraphQL */ `
+          input RowFilter {
+            limit: Int
+          }
+
+          type Query {
+            rows(filter: RowFilter): Int
+          }
+        `,
+      ]);
+
+      expect(stripWhitespaces(print(merged))).toContain(
+        stripWhitespaces(/* GraphQL */ `
+          input RowFilter {
+            limit: Int = 10
+          }
+        `),
+      );
+    });
+
     it('should call onFieldTypeConflict if there are two different types', () => {
       const onFieldTypeConflict = jest.fn().mockImplementation((_, r) => r);
       const merged = mergeTypeDefs(
@@ -1557,6 +1611,42 @@ describe('Merge TypeDefs', () => {
       const separateTypes = stripWhitespaces(mergedTypes);
 
       expect(separateTypes).toContain(expectedClientType);
+    });
+
+    it('does not duplicate identical comments from repeated definitions', () => {
+      const types = Array.from(
+        { length: 20 },
+        () => /* GraphQL */ `
+          # Shared product description
+          type Product {
+            # Shared name description
+            name: String
+          }
+        `,
+      );
+      const mergedTypes = mergeTypeDefs(types, { commentDescriptions: true });
+
+      expect(mergedTypes.match(/# Shared product description/g)).toHaveLength(1);
+      expect(mergedTypes.match(/# Shared name description/g)).toHaveLength(1);
+    });
+
+    it('does not print a comment when it repeats the description', () => {
+      const mergedTypes = mergeTypeDefs(
+        [
+          /* GraphQL */ `
+            type Product {
+              # Product name
+              """
+              Product name
+              """
+              name: String
+            }
+          `,
+        ],
+        { commentDescriptions: true },
+      );
+
+      expect(mergedTypes.match(/Product name/g)).toHaveLength(1);
     });
 
     it('preserves the type comments', () => {
